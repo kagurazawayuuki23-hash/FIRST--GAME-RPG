@@ -1,0 +1,655 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Forgotten Kingdom</title>
+
+<style>
+body {
+  background: #18251d;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 15px;
+}
+
+h1 {
+  color: #e9d49b;
+  font-size: 23px;
+}
+
+canvas {
+  width: 100%;
+  max-width: 480px;
+  image-rendering: pixelated;
+  border: 4px solid #b69a61;
+  background: #568c45;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, 65px);
+  justify-content: center;
+  gap: 7px;
+  margin-top: 18px;
+}
+
+button {
+  background: #526c51;
+  color: white;
+  border: 2px solid #a5b99a;
+  border-radius: 10px;
+  padding: 15px;
+  font-size: 20px;
+  touch-action: none;
+}
+
+button:active {
+  background: #91a875;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+.empty {
+  visibility: hidden;
+}
+
+#encounter {
+  display: none;
+  margin: 15px auto;
+  background: #8b4934;
+  border-color: #e9bd80;
+  font-size: 17px;
+}
+
+#battle {
+  display: none;
+  max-width: 400px;
+  margin: 20px auto;
+  padding: 15px;
+  background: #293b2d;
+  border: 3px solid #b69a61;
+  border-radius: 12px;
+}
+
+.battle-bar {
+  height: 12px;
+  background: #555;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 8px 0 15px;
+}
+
+.battle-fill {
+  height: 100%;
+  background: #31c45b;
+  width: 100%;
+}
+
+#battle button {
+  margin: 4px;
+  padding: 10px 15px;
+  font-size: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>⚔ The Forgotten Kingdom</h1>
+<p>Petualangan dimulai...</p>
+
+<canvas id="game" width="320" height="320"></canvas>
+
+<p id="status">Level 1 | HP: 100 | EXP: 0</p>
+
+<div class="controls">
+  <button class="empty"></button>
+  <button id="up">⬆️</button>
+  <button class="empty"></button>
+
+  <button id="left">⬅️</button>
+  <button id="down">⬇️</button>
+  <button id="right">➡️</button>
+</div>
+
+<p>Gunakan tombol untuk berjalan dan dekati Slime!</p>
+
+<button id="encounter">⚔ Lawan Slime</button>
+
+<div id="battle">
+
+  <h2>⚔ BATTLE!</h2>
+
+  <h3>🟢 SLIME</h3>
+
+  <p>Slime HP: <span id="slimeHP">50</span>/50</p>
+
+  <div class="battle-bar">
+    <div class="battle-fill" id="slimeBar"></div>
+  </div>
+
+  <h3>🧙 HERO</h3>
+
+  <p>Hero HP: <span id="heroHP">100</span>/100</p>
+
+  <div class="battle-bar">
+    <div class="battle-fill" id="heroBar"></div>
+  </div>
+
+  <p id="battleInfo">Monster belum ditemukan.</p>
+
+  <button id="attack">⚔ Attack</button>
+  <button id="potion">🧪 Potion</button>
+  <button id="run">🏃 Run</button>
+
+</div>
+
+<script>
+// ==========================
+// SISTEM DUNIA GAME
+// ==========================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const tile = 32;
+
+const map = [
+  "GGGGGGGGGG",
+  "GGGGGGGGGG",
+  "GGGGTTGGGG",
+  "GGGGTTGGGG",
+  "GGGGGGGGGG",
+  "GGGGGGGGGG",
+  "GGTTGGGGGG",
+  "GGTTGGGGGG",
+  "GGGGGGGGGG",
+  "GGGGGGGGGG"
+];
+
+let player = {
+  x: 4,
+  y: 4,
+  direction: "down",
+  walking: false,
+  frame: 0
+};
+
+let slime = {
+  x: 7,
+  y: 5,
+  alive: true
+};
+
+let keys = {};
+let lastMove = 0;
+
+// ==========================
+// SISTEM JARAK MONSTER
+// ==========================
+
+const encounterButton = document.getElementById("encounter");
+
+function isNearSlime() {
+  const distance =
+    Math.abs(player.x - slime.x) +
+    Math.abs(player.y - slime.y);
+
+  return distance <= 1;
+}
+
+function updateEncounterButton() {
+  if (slime.alive && !battleActive && isNearSlime()) {
+    encounterButton.style.display = "block";
+  } else {
+    encounterButton.style.display = "none";
+  }
+}
+
+// ==========================
+// GAMBAR MAP
+// ==========================
+
+function drawMap() {
+  for (let y = 0; y < 10; y++) {
+    for (let x = 0; x < 10; x++) {
+
+      ctx.fillStyle =
+        map[y][x] === "T" ? "#20542f" : "#568c45";
+
+      ctx.fillRect(x * tile, y * tile, tile, tile);
+
+      if (map[y][x] === "G") {
+        ctx.fillStyle = "#75a951";
+        ctx.fillRect(x * tile + 5, y * tile + 8, 3, 3);
+        ctx.fillRect(x * tile + 24, y * tile + 23, 3, 3);
+      }
+
+      if (map[y][x] === "T") {
+        ctx.fillStyle = "#164326";
+        ctx.fillRect(x * tile + 4, y * tile + 3, 24, 23);
+
+        ctx.fillStyle = "#276b37";
+        ctx.fillRect(x * tile + 8, y * tile + 5, 16, 15);
+
+        ctx.fillStyle = "#795338";
+        ctx.fillRect(x * tile + 13, y * tile + 20, 7, 12);
+      }
+    }
+  }
+}
+
+// ==========================
+// GAMBAR PLAYER
+// ==========================
+
+function drawPlayer() {
+  const x = player.x * tile;
+  const y = player.y * tile;
+
+  const step = player.walking ? player.frame % 2 : 0;
+
+  ctx.fillStyle = "#29452e";
+  ctx.fillRect(x + 7, y + 26, 19, 4);
+
+  ctx.fillStyle = "#44342c";
+  ctx.fillRect(x + 10, y + 24 + step, 5, 6);
+  ctx.fillRect(x + 18, y + 24 - step, 5, 6);
+
+  ctx.fillStyle = "#315f9e";
+  ctx.fillRect(x + 8, y + 16, 16, 11);
+
+  ctx.fillStyle = "#d0a44f";
+  ctx.fillRect(x + 8, y + 23, 16, 3);
+
+  ctx.fillStyle = "#e8b887";
+  ctx.fillRect(x + 10, y + 6, 12, 12);
+
+  ctx.fillStyle = "#38251d";
+  ctx.fillRect(x + 9, y + 5, 14, 5);
+  ctx.fillRect(x + 9, y + 9, 3, 5);
+
+  ctx.fillStyle = "#242424";
+
+  if (player.direction === "down") {
+    ctx.fillRect(x + 12, y + 12, 2, 2);
+    ctx.fillRect(x + 18, y + 12, 2, 2);
+  }
+
+  if (player.direction === "up") {
+    ctx.fillStyle = "#38251d";
+    ctx.fillRect(x + 10, y + 5, 12, 3);
+  }
+
+  if (player.direction === "left") {
+    ctx.fillRect(x + 10, y + 12, 2, 2);
+  }
+
+  if (player.direction === "right") {
+    ctx.fillRect(x + 20, y + 12, 2, 2);
+  }
+}
+
+// ==========================
+// GAMBAR SLIME
+// ==========================
+
+function drawSlime() {
+  if (!slime.alive) return;
+
+  const x = slime.x * tile;
+  const y = slime.y * tile;
+
+  ctx.fillStyle = "#29452e";
+  ctx.fillRect(x + 5, y + 27, 22, 4);
+
+  ctx.fillStyle = "#168b43";
+  ctx.fillRect(x + 7, y + 14, 18, 13);
+  ctx.fillRect(x + 11, y + 9, 10, 5);
+  ctx.fillRect(x + 5, y + 19, 22, 6);
+
+  ctx.fillStyle = "#72e89a";
+  ctx.fillRect(x + 10, y + 14, 5, 3);
+
+  ctx.fillStyle = "#102d20";
+  ctx.fillRect(x + 12, y + 19, 3, 4);
+  ctx.fillRect(x + 20, y + 19, 3, 4);
+}
+
+// ==========================
+// GAMBAR SELURUH GAME
+// ==========================
+
+function drawGame() {
+  drawMap();
+  drawSlime();
+  drawPlayer();
+}
+
+// ==========================
+// GERAKAN PLAYER
+// ==========================
+
+function move(dx, dy) {
+  const nx = player.x + dx;
+  const ny = player.y + dy;
+
+  if (dx > 0) player.direction = "right";
+  if (dx < 0) player.direction = "left";
+  if (dy > 0) player.direction = "down";
+  if (dy < 0) player.direction = "up";
+
+  if (nx < 0 || nx > 9 || ny < 0 || ny > 9) return;
+  if (map[ny][nx] === "T") return;
+
+  // Player tidak bisa berjalan menembus Slime
+  if (slime.alive && nx === slime.x && ny === slime.y) return;
+
+  player.x = nx;
+  player.y = ny;
+  player.frame++;
+
+  updateEncounterButton();
+}
+
+function update() {
+  const now = Date.now();
+
+  if (battleActive) {
+    player.walking = false;
+    drawGame();
+    return;
+  }
+
+  let dx = 0;
+  let dy = 0;
+
+  if (keys.up) dy = -1;
+  else if (keys.down) dy = 1;
+  else if (keys.left) dx = -1;
+  else if (keys.right) dx = 1;
+
+  player.walking = dx !== 0 || dy !== 0;
+
+  if (player.walking && now - lastMove > 160) {
+    move(dx, dy);
+    lastMove = now;
+  }
+
+  drawGame();
+  updateEncounterButton();
+}
+
+// ==========================
+// KONTROL TOUCH
+// ==========================
+
+const buttons = {
+  up: document.getElementById("up"),
+  down: document.getElementById("down"),
+  left: document.getElementById("left"),
+  right: document.getElementById("right")
+};
+
+for (const direction in buttons) {
+  const button = buttons[direction];
+
+  button.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    keys[direction] = true;
+  });
+
+  button.addEventListener("pointerup", () => {
+    keys[direction] = false;
+  });
+
+  button.addEventListener("pointerleave", () => {
+    keys[direction] = false;
+  });
+
+  button.addEventListener("pointercancel", () => {
+    keys[direction] = false;
+  });
+}
+
+// Keyboard
+document.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowUp") keys.up = true;
+  if (e.key === "ArrowDown") keys.down = true;
+  if (e.key === "ArrowLeft") keys.left = true;
+  if (e.key === "ArrowRight") keys.right = true;
+});
+
+document.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowUp") keys.up = false;
+  if (e.key === "ArrowDown") keys.down = false;
+  if (e.key === "ArrowLeft") keys.left = false;
+  if (e.key === "ArrowRight") keys.right = false;
+});
+
+// ==========================
+// SISTEM BATTLE
+// ==========================
+
+let heroLevel = 1;
+let heroHP = 100;
+let heroMaxHP = 100;
+
+let slimeHP = 50;
+let heroEXP = 0;
+let expToNext = 30;
+
+const battle = document.getElementById("battle");
+const battleInfo = document.getElementById("battleInfo");
+function updateStatus() {
+  document.getElementById("status").textContent =
+    "Level " + heroLevel +
+    " | HP: " + heroHP + "/" + heroMaxHP +
+    " | EXP: " + heroEXP + "/" + expToNext;
+}
+
+function gainEXP(amount) {
+  heroEXP += amount;
+
+  showBattle("Kamu mendapatkan " + amount + " EXP!");
+
+  while (heroEXP >= expToNext) {
+    heroEXP -= expToNext;
+    heroLevel++;
+
+    heroMaxHP += 20;
+    heroHP = heroMaxHP;
+
+    expToNext += 20;
+
+    showBattle(
+      "🎉 LEVEL UP!<br>" +
+      "Sekarang kamu Level " + heroLevel + "!<br>" +
+      "HP maksimum meningkat menjadi " + heroMaxHP + "!"
+    );
+  }
+
+  updateStatus();
+  updateBattle();
+}
+function showBattle(message) {
+  battleInfo.innerHTML = message;
+}
+
+function startBattle() {
+  if (!slime.alive || !isNearSlime()) {
+    showBattle("Dekati Slime terlebih dahulu!");
+    return;
+  }
+
+  
+  slimeHP = 50;
+  potionUsed = false;
+  battleActive = true;
+  playerTurn = true;
+
+  encounterButton.style.display = "none";
+  battle.style.display = "block";
+
+  showBattle("Slime muncul! Giliranmu menyerang!");
+  updateBattle();
+}
+
+function updateBattle() {
+  document.getElementById("heroHP").textContent =
+  heroHP + "/" + heroMaxHP;
+  document.getElementById("slimeHP").textContent = slimeHP;
+
+  document.getElementById("heroBar").style.width =
+  (heroHP / heroMaxHP * 100) + "%";
+
+  document.getElementById("slimeBar").style.width =
+    (slimeHP / 50 * 100) + "%";
+
+  document.getElementById("attack").disabled =
+    !battleActive || !playerTurn;
+
+  document.getElementById("potion").disabled =
+    !battleActive || !playerTurn || potionUsed;
+
+  document.getElementById("run").disabled =
+    !battleActive || !playerTurn;
+}
+
+function attackMonster() {
+  if (!battleActive || !playerTurn) return;
+
+  const damage = Math.floor(Math.random() * 11) + 15;
+
+  slimeHP = Math.max(0, slimeHP - damage);
+
+  showBattle("Kamu menyerang Slime! Damage: " + damage);
+
+  if (slimeHP <= 0) {
+    winBattle();
+    return;
+  }
+
+  playerTurn = false;
+  updateBattle();
+
+  setTimeout(slimeAttack, 1000);
+}
+
+function slimeAttack() {
+  if (!battleActive) return;
+
+  const damage = Math.floor(Math.random() * 7) + 8;
+
+  heroHP = Math.max(0, heroHP - damage);
+
+  showBattle("Slime menyerangmu! Damage: " + damage);
+
+  if (heroHP <= 0) {
+    loseBattle();
+    return;
+  }
+
+  playerTurn = true;
+  updateBattle();
+}
+
+function usePotion() {
+  if (!battleActive || !playerTurn || potionUsed) return;
+
+  heroHP = Math.min(heroMaxHP, heroHP + 25);
+  potionUsed = true;
+
+  showBattle("Kamu menggunakan Potion! HP bertambah.");
+
+  playerTurn = false;
+  updateBattle();
+
+  setTimeout(slimeAttack, 1000);
+}
+
+function runAway() {
+  if (!battleActive || !playerTurn) return;
+
+  battleActive = false;
+  battle.style.display = "none";
+
+  showBattle("Kamu berhasil melarikan diri!");
+  updateBattle();
+  updateEncounterButton();
+}
+
+function winBattle() {
+  battleActive = false;
+  slime.alive = false;
+
+  gainEXP(20);
+
+  showBattle(
+    "Slime berhasil dikalahkan!<br>" +
+    "Kamu mendapatkan 20 EXP!"
+  );
+
+  updateBattle();
+  updateEncounterButton();
+  drawGame();
+
+  updateStatus();
+}
+
+  showBattle(
+    "Slime berhasil dikalahkan!<br>" +
+    "Kamu mendapatkan 20 EXP!"
+  );
+
+  updateBattle();
+  updateEncounterButton();
+  drawGame();
+
+  document.getElementById("status").textContent =
+    "Level 1 | HP: " + heroHP + " | EXP: " + heroEXP;
+}
+
+function loseBattle() {
+  battleActive = false;
+
+  showBattle(
+    "Kamu dikalahkan oleh Slime!<br>" +
+    "Dekati Slime lagi untuk mencoba kembali."
+  );
+
+  updateBattle();
+  updateEncounterButton();
+}
+
+// Tombol Battle
+encounterButton.addEventListener("click", startBattle);
+
+document.getElementById("attack")
+  .addEventListener("click", attackMonster);
+
+document.getElementById("potion")
+  .addEventListener("click", usePotion);
+
+document.getElementById("run")
+  .addEventListener("click", runAway);
+
+// ==========================
+// MULAI GAME
+// ==========================
+
+drawGame();
+updateBattle();
+updateEncounterButton();
+setInterval(update, 50);
+
+</script>
+
+</body>
+</html>
